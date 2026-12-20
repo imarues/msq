@@ -76,21 +76,20 @@ async function channel(env,value,mustPost){
 }
 const htmlSafe = value => s(value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 function conditions(c){
-  const channelList=[c.main,c.extra1,c.extra2]
-    .map(ch=>"• <a href=\""+htmlSafe(ch.url)+"\">"+htmlSafe(ch.username)+"</a>").join("\n");
+  const channelLink="<a href=\""+htmlSafe(c.main.url)+"\">"+htmlSafe(c.main.username)+"</a>";
   const way=c.demo_winners?.length?"إعلان النتائج بعد انتهاء وقت المشاركة":
     c.announce_mode==="auto"?"قرعة عشوائية تلقائية عند انتهاء الوقت":
     "إعلان يدوي؛ مع توضيح طريقة اختيار الفائزين";
   return "📋 <b>شروط المسابقة:</b>\n<blockquote>"+
-    "1. الانضمام للقنوات الثلاث:\n"+channelList+"\n"+
-    "2. اضغط زر المشاركة حتى يتأكد البوت من عضويتك بالقنوات الثلاث.\n"+
-    "3. المشاركة مرة واحدة لكل حساب، وتُلغى الأهلية إذا غادرت قناة.\n"+
+    "1. الاشتراك في قناة نشر المسابقة: "+channelLink+".\n"+
+    "2. اضغط زر المشاركة حتى يتأكد البوت من اشتراكك بنفس القناة.\n"+
+    "3. المشاركة مرة واحدة لكل حساب، وتُلغى الأهلية إذا غادرت قناة المسابقة.\n"+
     "4. آخر وقت للتسجيل: "+htmlSafe(baghdad(c.ends_at))+" (بتوقيت بغداد).\n"+
     "5. عدد الفائزين: "+(c.winner_count||1)+"، "+htmlSafe(way)+".</blockquote>";
 }
 function fullText(c){return "🎉 "+htmlSafe(c.name)+"\n\n"+htmlSafe(c.description)+"\n\n"+conditions(c);}
 async function getContest(env,id){return env.DB.prepare("SELECT * FROM contests WHERE id=?").bind(id).first();}
-async function getChannels(env,id){const r=await env.DB.prepare("SELECT * FROM channels WHERE contest_id=? ORDER BY idx").bind(id).all();return r.results||[];}
+async function getChannels(env,id){const r=await env.DB.prepare("SELECT * FROM channels WHERE contest_id=? AND idx=0 ORDER BY idx").bind(id).all();return r.results||[];}
 async function count(env,id){const r=await env.DB.prepare("SELECT COUNT(*) AS n FROM participants WHERE contest_id=? AND eligible=1").bind(id).first();return Number(r?.n||0);}
 function buttons(c,chs,n){
   const closed=c.status!=="active"||c.ends_at<=timeNow();
@@ -101,7 +100,7 @@ function buttons(c,chs,n){
     rows.push([{text:"المشاركة بالمسابقة",callback_data:"join:"+c.id}]);
     rows.push([{text:"⏳ المتبقي: "+countdown(c.ends_at-timeNow()),callback_data:"time:"+c.id}]);
     // Do not add a separate timer URL button.
-    for(const ch of chs)rows.push([{text:"📢 "+(ch.idx===0?"قناة النشر":"قناة الاشتراك "+ch.idx),url:ch.url}]);
+    for(const ch of chs)rows.push([{text:"📢 قناة المسابقة",url:ch.url}]);
   }
   return {inline_keyboard:rows};
 }
@@ -116,13 +115,13 @@ async function updateButtons(env,c,forced=false){
 }
 async function begin(env,chat){
   await setState(env,"main",{});
-  await send(env,chat,"🎉 مسابقة جديدة\n\n1️⃣ أرسل يوزر القناة التي تريد نشر المسابقة بها.\nلازم البوت أدمن وعنده صلاحية نشر الرسائل.",cancelMenu());
+  await send(env,chat,"🎉 مسابقة جديدة\n\n1️⃣ أرسل يوزر القناة التي تريد نشر المسابقة بها.\nهاي القناة نفسها تكون شرط الاشتراك الوحيد. لازم البوت أدمن وعنده صلاحية نشر الرسائل.",cancelMenu());
 }
 async function preview(env,chat,st){
   const d=st.data;
   await setState(env,"ready",d);
   if(d.photo)await api(env,"sendPhoto",{chat_id:chat,photo:d.photo,caption:"🖼 معاينة صورة المسابقة"});
-  await send(env,chat,"📝 معاينة المسابقة\n\n🏆 الاسم: "+d.name+"\n📢 النشر: "+d.main.username+"\n📢 اشتراك: "+d.extra1.username+"\n📢 اشتراك: "+d.extra2.username+"\n⏳ المدة: "+countdown(d.duration)+"\n🎖 عدد الفائزين: "+(d.winner_count||1)+"\n📢 إعلان النتائج: "+(d.announce_mode==="auto"?"تلقائي عند انتهاء الوقت":"يدوي من الإدارة")+"\n🧪 نوع العرض: "+(d.demo_winners?.length?"محاكاة تعليمية بأسماء محددة مسبقاً ("+d.demo_winners.length+")":"مسابقة عادية")+"\n\n"+d.description+"\n\nالشروط والخصوصية تضاف تلقائياً في آخر المنشور.\n\nلن يُنشر شيء قبل تأكيدك.",{reply_markup:{inline_keyboard:[[{text:"✅ تأكيد نشر المسابقة",callback_data:"admin:publish"}],[{text:"❌ إلغاء",callback_data:"admin:cancel"}]]}});
+  await send(env,chat,"📝 معاينة المسابقة\n\n🏆 الاسم: "+d.name+"\n📢 قناة النشر والاشتراك: "+d.main.username+"\n⏳ المدة: "+countdown(d.duration)+"\n🎖 عدد الفائزين: "+(d.winner_count||1)+"\n📢 إعلان النتائج: "+(d.announce_mode==="auto"?"تلقائي عند انتهاء الوقت":"يدوي من الإدارة")+"\n🧪 نوع العرض: "+(d.demo_winners?.length?"محاكاة تعليمية بأسماء محددة مسبقاً ("+d.demo_winners.length+")":"مسابقة عادية")+"\n\n"+d.description+"\n\nالشروط والخصوصية تضاف تلقائياً في آخر المنشور.\n\nلن يُنشر شيء قبل تأكيدك.",{reply_markup:{inline_keyboard:[[{text:"✅ تأكيد نشر المسابقة",callback_data:"admin:publish"}],[{text:"❌ إلغاء",callback_data:"admin:cancel"}]]}});
 }
 async function ownerMessage(env,msg){
   // Defense-in-depth: never process administrative messages from others or group chats.
@@ -150,21 +149,19 @@ async function ownerMessage(env,msg){
       if(!x)return send(env,id,"أرسل وصف المسابقة كنص.",cancelMenu());
       if(x.length>2900)return send(env,id,"الوصف طويل. خلّه أقل من 2900 حرف حتى تكفي شروط المسابقة.",cancelMenu());
       d.description=x;
-      await setState(env,"extra1",d);
-      return send(env,id,"✅ حفظت الوصف.\n\n3️⃣ أرسل يوزر قناة الاشتراك الأولى (غير قناة النشر). البوت لازم يكون أدمن بيها.",cancelMenu());
+      await setState(env,"duration",d);
+      return send(env,id,"✅ حفظت الوصف. شرط الاشتراك هو قناة النشر فقط: "+d.main.username+"\n\n3️⃣ اكتب مدة المسابقة بأي صيغة مثل:\n5 دقايق\n24 ساعة\nيومين و3 ساعات\n1h 30m\n01:30:00\n\nالحد من 10 ثواني إلى 90 يوم.",cancelMenu());
     }
+    // Resume drafts created before the one-channel requirement was introduced.
     if(step==="extra1"||step==="extra2"){
-      const c=await channel(env,x,false);
-      if(c.id===d.main.id||(d.extra1&&c.id===d.extra1.id))throw Error("لازم تختار ثلاث قنوات مختلفة.");
-      if(step==="extra1"){d.extra1=c;await setState(env,"extra2",d);return send(env,id,"✅ القناة الثانية: "+c.username+"\n\n4️⃣ أرسل يوزر القناة الثالثة.",cancelMenu());}
-      d.extra2=c;await setState(env,"duration",d);
-      return send(env,id,"✅ تأكدت من القنوات الثلاث.\n\n5️⃣ اكتب مدة المسابقة بأي صيغة مثل:\n5 دقايق\n24 ساعة\nيومين و3 ساعات\n1h 30m\n01:30:00\n\nالحد من 10 ثواني إلى 90 يوم.",cancelMenu());
+      await setState(env,"duration",d);
+      return send(env,id,"✅ ما تحتاج قنوات إضافية. قناة النشر "+d.main.username+" هي شرط الاشتراك الوحيد.\n\n3️⃣ أرسل مدة المسابقة (مثلاً: 24 ساعة).",cancelMenu());
     }
     if(step==="duration"){
       const duration=parseDuration(x);
       if(!Number.isFinite(duration)||duration<10||duration>7776000)return send(env,id,"⚠️ مدة غير مفهومة. جرب «5 دقايق» أو «24 ساعة» أو «يومين و3 ساعات».",cancelMenu());
       d.duration=duration;await setState(env,"name",d);
-      return send(env,id,"✅ المدة: "+countdown(duration)+"\n\n6️⃣ أرسل اسم المسابقة حتى أحفظها بقائمة مسابقاتك.",cancelMenu());
+      return send(env,id,"✅ المدة: "+countdown(duration)+"\n\n4️⃣ أرسل اسم المسابقة حتى أحفظها بقائمة مسابقاتك.",cancelMenu());
     }
     if(step==="name"){
       if(!x||x.length>90)return send(env,id,"اكتب اسم مختصر، بحد أقصى 90 حرف.",cancelMenu());
@@ -195,19 +192,18 @@ async function publish(env,cb,base){
   const d=st.data;
   let contestId=null,posted=null;
   try{
-    const [main,a,b]=await Promise.all([channel(env,d.main.username,true),channel(env,d.extra1.username,false),channel(env,d.extra2.username,false)]);
-    if(new Set([main.id,a.id,b.id]).size!==3)throw Error("القنوات يجب أن تكون مختلفة.");
-    if(d.demo_winners?.length)requireClassroomChannels(env,[main,a,b]);
+    const main=await channel(env,d.main.username,true);
+    if(d.demo_winners?.length)requireClassroomChannels(env,[main]);
     const start=timeNow(),end=start+d.duration;
     const ins=await env.DB.prepare("INSERT INTO contests(owner_id,name,description,photo,chat_id,chat_username,starts_at,ends_at,status,base_url) VALUES(?,?,?,?,?,?,?,?,'draft',?)")
       .bind(owner(env),d.name,d.description,d.photo||null,main.id,main.username,start,end,base).run();
     contestId=Number(ins.meta.last_row_id);
-    const chs=[main,a,b];
+    const chs=[main];
     await env.DB.batch(chs.map((ch,idx)=>env.DB.prepare("INSERT INTO channels(contest_id,idx,chat_id,username,url) VALUES(?,?,?,?,?)").bind(contestId,idx,ch.id,ch.username,ch.url)));
     await addDrawConfig(env,contestId,d.winner_count,d.announce_mode);
     if(d.demo_winners?.length)await saveDemoEntries(env,contestId,d.demo_winners);
     const c={id:contestId,status:"active",ends_at:end,base_url:base};
-    const body=fullText({...d,main,extra1:a,extra2:b,ends_at:end});
+    const body=fullText({...d,main,ends_at:end});
     const markup={reply_markup:buttons(c,chs.map((v,i)=>({...v,idx:i})),0)};
     let pictureId=null;
     if(d.photo&&body.length<=1024)posted=await api(env,"sendPhoto",{chat_id:main.id,photo:d.photo,caption:body,parse_mode:"HTML",...markup});
@@ -225,6 +221,8 @@ async function publish(env,cb,base){
   }
 }
 async function memberships(env,chs,uid){
+  // Missing or invalid channel configuration must never allow entry.
+  if(chs.length!==1)return [null];
   const checks=await Promise.all(chs.map(async ch=>{
     try{return inChat(await api(env,"getChatMember",{chat_id:ch.chat_id,user_id:Number(uid)}));}
     catch(e){console.log("member-check "+ch.chat_id+" "+e.message);return null;}
@@ -235,11 +233,11 @@ async function join(env,cb,c,ctx){
   if(c.status!=="active"||c.ends_at<=timeNow())return respond(env,cb.id,"🔒 انتهى الاشتراك.",true);
   const uid=s(cb.from.id),chs=await getChannels(env,c.id);
   const checks=await memberships(env,chs,uid);
-  if(checks.includes(null))return respond(env,cb.id,"تعذر التأكد من إحدى القنوات. جرّب مرة أخرى.",true);
+  if(checks.includes(null))return respond(env,cb.id,"تعذر التأكد من قناة المسابقة. جرّب مرة أخرى.",true);
   if(checks.some(v=>!v)){
     await env.DB.prepare("UPDATE participants SET eligible=0,verified_at=? WHERE contest_id=? AND user_id=?").bind(timeNow(),c.id,uid).run();
     ctx.waitUntil(updateButtons(env,c));
-    return respond(env,cb.id,"❌ لازم تنضم للقنوات الثلاث قبل الاشتراك.",true);
+    return respond(env,cb.id,"❌ لازم تشترك بقناة المسابقة حتى تشارك.",true);
   }
   if(c.ends_at<=timeNow())return respond(env,cb.id,"🔒 انتهى الوقت.",true);
   const person=cb.from,full=[person.first_name,person.last_name].filter(Boolean).join(" ").slice(0,180);
@@ -270,7 +268,7 @@ async function callbacks(env,cb,base,ctx){
       await respond(env,cb.id,"تم اختيار طريقة الإعلان");
       st.data.announce_mode=mode;
       await setState(env,"simulation_choice",st.data);
-      return send(env,cb.from.id,"🧪 خطوة أخيرة قبل النشر:\n\nهل تريد تفعيل «محاكاة تعليمية للنتائج»؟\n\nإذا نعم، تدخل أسماء أو معرفات للفائزين التجريبيين بدون فحص عضويتهم. وضع العرض يبقى واضح بسجل الإدارة وقابل للشرح للمشرفة، ويشتغل فقط بقنوات الاختبار الثلاث المحددة في Cloudflare.\nإذا لا، تبقى المسابقة عادية ويجري اختيار الفائزين المؤهلين بالشروط.",{reply_markup:{inline_keyboard:[[{text:"🧪 نعم، محاكاة تعليمية",callback_data:"admin:simulate:yes"}],[{text:"✅ لا، مسابقة عادية",callback_data:"admin:simulate:no"}],[{text:"❌ إلغاء",callback_data:"admin:cancel"}]]}});
+      return send(env,cb.from.id,"🧪 خطوة أخيرة قبل النشر:\n\nهل تريد تفعيل «محاكاة تعليمية للنتائج»؟\n\nإذا نعم، تدخل أسماء أو معرفات للفائزين التجريبيين بدون فحص عضويتهم. وضع العرض يبقى واضح بسجل الإدارة وقابل للشرح للمشرفة، ويشتغل فقط بقنوات النشر التجريبية المعتمدة بالكود.\nإذا لا، تبقى المسابقة عادية ويجري اختيار الفائزين المؤهلين بالشروط.",{reply_markup:{inline_keyboard:[[{text:"🧪 نعم، محاكاة تعليمية",callback_data:"admin:simulate:yes"}],[{text:"✅ لا، مسابقة عادية",callback_data:"admin:simulate:no"}],[{text:"❌ إلغاء",callback_data:"admin:cancel"}]]}});
     }
     if(code.startsWith("admin:simulate:")){
       const st=await state(env);if(st?.step!=="simulation_choice")return respond(env,cb.id,"الخطوة مو متاحة.",true);
@@ -313,7 +311,7 @@ async function listPeople(env,chat,id,page){
 async function memberEvent(env,event,ctx){
   const chatId=s(event.chat?.id),userId=s(event.new_chat_member?.user?.id);
   if(!chatId||!userId||inChat(event.new_chat_member))return;
-  const r=await env.DB.prepare("SELECT c.id FROM contests c INNER JOIN channels h ON h.contest_id=c.id WHERE c.status='active' AND c.ends_at>? AND h.chat_id=?").bind(timeNow(),chatId).all();
+  const r=await env.DB.prepare("SELECT c.id FROM contests c INNER JOIN channels h ON h.contest_id=c.id WHERE c.status='active' AND c.ends_at>? AND h.idx=0 AND h.chat_id=?").bind(timeNow(),chatId).all();
   for(const entry of r.results||[]){
     const v=await env.DB.prepare("UPDATE participants SET eligible=0,verified_at=? WHERE contest_id=? AND user_id=? AND eligible=1").bind(timeNow(),entry.id,userId).run();
     if(v.meta?.changes)ctx.waitUntil(updateButtons(env,await getContest(env,entry.id)));

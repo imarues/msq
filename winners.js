@@ -56,8 +56,8 @@ async function participants(env,id){
   return r.results||[];
 }
 async function eligible(env,id,user){
-  const chs=await env.DB.prepare("SELECT chat_id FROM channels WHERE contest_id=?").bind(id).all();
-  if((chs.results||[]).length!==3)throw Error("عدد القنوات غير صحيح.");
+  const chs=await env.DB.prepare("SELECT chat_id FROM channels WHERE contest_id=? AND idx=0").bind(id).all();
+  if((chs.results||[]).length!==1)throw Error("قناة نشر المسابقة غير موجودة.");
   const checks=await Promise.all(chs.results.map(ch=>tg(env,"getChatMember",{chat_id:ch.chat_id,user_id:Number(user.user_id)})));
   const ok=checks.every(allowed);
   await env.DB.prepare("UPDATE participants SET eligible=?,verified_at=? WHERE contest_id=? AND user_id=?").bind(ok?1:0,now(),id,user.user_id).run();
@@ -155,7 +155,7 @@ async function announceSimulation(env,c){
   if(contestOpen(c))throw Error("ما انتهت المدة بعد.");
   const list=await getDemoEntries(env,c.id);
   if(!list?.length)throw Error("ماكو نتائج محاكاة محفوظة.");
-  const channelRows=await env.DB.prepare("SELECT username FROM channels WHERE contest_id=? ORDER BY idx").bind(c.id).all();
+  const channelRows=await env.DB.prepare("SELECT username FROM channels WHERE contest_id=? AND idx=0 ORDER BY idx").bind(c.id).all();
   requireClassroomChannels(env,channelRows.results||[]);
   const prior=await env.DB.prepare("SELECT * FROM draw_results WHERE contest_id=?").bind(c.id).first();
   if(prior)return announcePrepared(env,c,prior);
@@ -177,7 +177,7 @@ async function alreadyOrCreate(env,c,kind,manualUser=null){
     for(const uid of ids){
       const person=await env.DB.prepare("SELECT * FROM participants WHERE contest_id=? AND user_id=? AND eligible=1").bind(c.id,String(uid)).first();
       if(!person)throw Error("هذا الـID مو مسجل كمشارك مؤهل: "+uid);
-      if(!await eligible(env,c.id,person))throw Error("المشارك ما يستوفي شرط عضوية القنوات الثلاث: "+uid);
+      if(!await eligible(env,c.id,person))throw Error("المشارك غير مشترك بقناة المسابقة: "+uid);
       winners.push(person);
     }
   }else winners=await randomWinners(env,c.id,wanted);

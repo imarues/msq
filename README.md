@@ -4,10 +4,10 @@ A private, owner-only contest-management bot for Telegram, running on Cloudflare
 
 ## Features
 - The owner (same default Telegram ID as the owner defined in imarues/cert) can create contests using the **🎉 مسابقة** button; other Telegram accounts cannot use the management menu.
-- Steps: publication-channel username -> message or image + description -> two required extra channels -> duration -> contest name -> winner count (1–10) -> announcement mode -> **educational simulation choice** -> preview -> confirm.
-- Bot must be an admin in all three public channels, with **Post Messages** permission in the publication channel.
-- Channel post contains the message, appended contest rules, participant counter, registration button, countdown button, links to all three channels, and a live countdown webpage.
-- Real membership verification in all three channels before registering a participant; one entry per Telegram user. On rejoining, eligibility can be restored.
+- Steps: publication-channel username -> message or image + description -> duration -> contest name -> winner count (1–10) -> announcement mode -> **educational simulation choice** -> preview -> confirm.
+- Bot must be an admin in the publication channel, with **Post Messages** permission.
+- Channel post contains the message, appended contest rules, participant counter, registration button, countdown button, a link to the publication channel, and a live countdown webpage.
+- Real membership verification in the publication channel only before registering a participant; one entry per Telegram user. On rejoining, eligibility can be restored.
 - Sends the owner a private message with a participant's displayed name, username, numeric user ID, participation time (Baghdad), and bio *only if Telegram makes it available*.
 - Winner announcements: choose **automatic random drawing at contest expiry** or **owner-controlled announcement**. In manual mode the owner may run a random draw or submit the specified number of participants' Telegram IDs. Manual choices are labelled as manual in the channel, not represented as a random lottery. Results are recorded to prevent repeated announcements.
 - Data is stored in Cloudflare D1. Each minute, Cron checks expiry, updates the countdown button, and reviews a small batch of memberships. Buttons cannot update every second inside Telegram; open the live timer button for a seconds-accurate display.
@@ -27,7 +27,7 @@ No fabricated participants or manipulated winner selection.
 5. Redeploy after adding secrets if Cloudflare asks you to. Open **https://msq.YOUR-SUBDOMAIN.workers.dev/health**, which should say OK when both secrets and DB binding are configured.
 6. Open **https://msq.ikiraplus.workers.dev/health** in a browser. The Worker itself securely calls Telegram's `setWebhook` API using its Cloudflare secrets and shows **OK - Telegram webhook configured**. No PowerShell or token in URLs is necessary. The scheduled trigger also retries configuration if needed; secret changes trigger reconfiguration automatically.
 
-7. Open the bot in Telegram from your own owner account and send **/start**. Add the bot as administrator to the participating channels before creating a contest.
+7. Open the bot in Telegram from your own owner account and send **/start**. Add the bot as administrator to the publication channel before creating a contest.
 
 Subsequent pushes to **main** trigger Workers Builds to deploy automatically. This repo has no GitHub Actions workflow.
 
@@ -35,12 +35,12 @@ Subsequent pushes to **main** trigger Workers Builds to deploy automatically. Th
 
 - Webhook activation is automatic from Cloudflare; no local terminal needed.
 - The bot responds to Telegram only at **POST /webhook** when the secret Telegram header matches WEBHOOK_SECRET. Other users can still press contest buttons; they cannot open the private management menu.
-- All contest participants will see the channel privacy terms explaining what is collected.
+- All contest participants will see the contest privacy terms explaining what is collected.
 - The countdown button is edited about once per minute; an accurate seconds counter is on **/timer?id=CONTEST_ID**. Registration is blocked after expiration on the server regardless of display.
-- Automatically selected winners are rechecked against all three channels immediately before announcement; manual selections must also pass those checks. If Telegram API temporarily fails, the automatic drawing is retried by the Cron trigger.
+- Automatically selected winners are rechecked against the publication channel only immediately before announcement; manual selections must also pass those checks. If Telegram API temporarily fails, the automatic drawing is retried by the Cron trigger.
 - Participant eligibility is refreshed on join and channel-member events. Additionally, periodic polling checks a few existing participants per minute. With large competitions, a full scan can take longer.
 - If you change the Worker name, match it in wrangler.jsonc; avoid changing database bindings to protect stored registrations.
-- Tests still required after connecting the bot: publishing photo + text, missing-channel rejection, duplicate registration, expiration, the timer and /participants.
+- Tests still required after connecting the bot: publishing photo + text, missing-publication-channel rejection, duplicate registration, expiration, the timer and /participants.
 - Do not expose your Telegram bot token, webhook secret, or subscriber database.
 
 ## Winner announcement
@@ -69,7 +69,7 @@ The following four channels are already configured in `simulation.js` for the cl
 - `@iKiraPlus2`
 - `@ikiraplus1`
 
-The demo allowlist checks **only the publication channel**. The two additional subscription channels are selected during normal contest setup and are **not** forced to be any of these four channels.
+The demo allowlist checks **only the publication channel**. No additional subscription channels are required.
 
 No Cloudflare `DEMO_ALLOWED_CHANNELS` variable is necessary; the code ignores that legacy variable. The owner can remove it in Cloudflare if it exists. Updates to the approved four-channel list require a repository change.
 
@@ -103,9 +103,9 @@ To ensure display names appear correctly in a preset classroom demonstration, en
 The contest terms disclose that a winner's numeric Telegram ID can appear in the public announcement when they do not have a public username.
 
 
-## Telegram contest post layout (2026-11-10)
+## Telegram contest post layout (updated: single-channel eligibility)
 
-The post now uses Telegram HTML formatting: the first **five numbered contest rules** are shown within a `<blockquote>` section. Each of the three required channel usernames appears on its own line with a visible clickable `@username`. A short privacy disclosure is shown separately, outside the numbered rules.
+The post now uses Telegram HTML formatting: the first **five numbered contest rules** are shown within a `<blockquote>` section. The publishing channel appears as the only required subscription channel with a clickable `@username`. A short privacy disclosure is shown separately, outside the numbered rules.
 
 The shared channel-post buttons show **👥 المشاركين**, **❌ المشاركة بالمسابقة**, and **⏳ المتبقي: HH:MM:SS**. The only timer button removed is the separate external link **⏱ عداد مباشر بالثواني**. The remaining-time button stays on the post and is updated by the worker. The buttons use emoji rather than Telegram button background colors.
 
@@ -118,3 +118,16 @@ Winner announcements use **🏆 نتائج مسابقة {name}** rather than **�
 Only Telegram user ID **5036902759** is allowed to create contests, use the admin menu, view participant lists, prepare or announce winners manually, or access private graduation reports. This ID is fixed directly in `worker.js` and cannot be overridden with `OWNER_TELEGRAM_ID` in Cloudflare. Administrative commands are accepted only in a **private chat** with that account; administrative callbacks are rejected for other accounts or other chat types. The Telegram webhook requires its configured `WEBHOOK_SECRET` header.
 
 Other Telegram users can only interact with intended public contest features (e.g. joining a contest, viewing the participant count and remaining time). Do not make `BOT_TOKEN` or `WEBHOOK_SECRET` public. Protect GitHub and Cloudflare project access, because anyone able to change deployed code or secrets can alter these restrictions.
+
+## One-channel contest eligibility
+
+The channel where the contest post is published is the **only** required channel.
+A contestant may register if Telegram confirms their membership in that channel.
+The same publication-channel check is used before random or manual winner
+selection, while channel-leave events and periodic membership polling apply
+only to the publication channel. No second or third channel is requested.
+
+The legacy D1 `channels` table is retained. Old contests may still have extra
+channel rows, but they are ignored by eligibility checks; their original post
+text is not automatically rewritten, although refreshed inline buttons show
+only the publishing channel. New contests save only one row (`idx=0`).
